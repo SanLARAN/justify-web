@@ -1,0 +1,50 @@
+/* ===== Liquid Glass (iOS 26) — только на iPhone/iPad ===== */
+/* Стекло: прозрачная заливка, сильное размытие с насыщением, световая кромка сверху,
+   внутренняя тень снизу, «линза» — лёгкое увеличение при нажатии. */
+html[data-os='ios'] {
+  --lg-fill: rgba(255, 255, 255, .08);
+  --lg-fill-2: rgba(255, 255, 255, .14);
+  --lg-edge: rgba(255, 255, 255, .22);
+  --lg-blur: blur(24px) saturate(1.9) brightness(1.05);
+  --lg-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(0, 0, 0, .18), inset 0 0 18px rgba(255, 255, 255, .05), 0 10px 34px rgba(0, 0, 0, .45);
+}
+/* Нижние вкладки — парящая стеклянная капсула */
+html[data-os='ios'] body.m-ui .m-tabs {
+  left: 14px; right: 14px; bottom: max(10px, var(--sb)); height: var(--m-tabs); padding: 0 4px;
+  border-radius: 32px; background: var(--lg-fill); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  border: .5px solid var(--lg-edge); box-shadow: var(--lg-shadow);
+}
+html[data-os='ios'] .m-tab { position: relative; border-radius: 26px; margin: 5px 0; }
+html[data-os='ios'] .m-tab.on { background: var(--lg-fill-2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+html[data-os='ios'] .m-tab:active .m-tab-ic { transform: scale(1.18); }
+/* Мини-плеер — стеклянная пилюля над вкладками, с отсветом обложки */
+html[data-os='ios'] body.m-ui.m-has-track .m-mini {
+  left: 14px; right: 14px; bottom: calc(max(10px, var(--sb)) + var(--m-tabs) + 8px); border-radius: 26px;
+  background: color-mix(in srgb, var(--m-cc) 34%, rgba(255, 255, 255, .06)); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  border: .5px solid var(--lg-edge); box-shadow: var(--lg-shadow);
+}
+html[data-os='ios'] .m-mini-art { border-radius: 14px; }
+html[data-os='ios'] .m-mini-prog { left: 22px; right: 22px; bottom: 4px; }
+html[data-os='ios'] body.m-ui .main, html[data-os='ios'] body.m-ui .sidebar, html[data-os='ios'] body.m-ui .rightpanel { bottom: 0 !important; }
+html[data-os='ios'] body.m-ui .main-scroll { padding-bottom: calc(var(--m-tabs) + max(10px, var(--sb)) + 20px); }
+html[data-os='ios'] body.m-ui.m-has-track .main-scroll { padding-bottom: calc(var(--m-tabs) + var(--m-mini) + max(10px, var(--sb)) + 30px); }
+/* Шапка — стекло, контент прокручивается под ней */
+html[data-os='ios'] body.m-ui .m-head { background: rgba(0, 0, 0, .28); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: inset 0 -.5px 0 rgba(255, 255, 255, .12); }
+html[data-os='ios'] body.m-ui .main, html[data-os='ios'] body.m-ui .sidebar, html[data-os='ios'] body.m-ui .rightpanel { top: 0 !important; }
+html[data-os='ios'] body.m-ui .main-scroll, html[data-os='ios'] body.m-ui .sidebar, html[data-os='ios'] body.m-ui .rightpanel { padding-top: calc(var(--m-head) + var(--st)); }
+html[data-os='ios'] .m-search { border-radius: 20px; background: var(--lg-fill); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14); }
+html[data-os='ios'] .m-ib:active { background: var(--lg-fill-2); transform: scale(1.12); }
+/* «Сейчас играет»: стеклянные кнопки и капсула инструментов */
+html[data-os='ios'] .m-np-play { background: rgba(255, 255, 255, .92); box-shadow: inset 0 1px 0 #fff, 0 12px 36px rgba(0, 0, 0, .4); }
+html[data-os='ios'] .m-np-play:active { transform: scale(1.1); }
+html[data-os='ios'] .m-np-tools { padding: 6px; border-radius: 26px; background: var(--lg-fill); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); border: .5px solid var(--lg-edge); box-shadow: var(--lg-shadow); }
+html[data-os='ios'] .m-np-tool { border-radius: 20px; }
+html[data-os='ios'] .m-np-art .m-img { border-radius: 22px; }
+/* Меню, модалки, тосты — стеклянные листы */
+html[data-os='ios'] body.m-ui .menu, html[data-os='ios'] .toast, html[data-os='ios'] body.m-ui .modal-card {
+  background: rgba(40, 40, 48, .5) !important; -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  border: .5px solid var(--lg-edge) !important; box-shadow: var(--lg-shadow) !important;
+}
+html[data-os='ios'] body.m-ui .menu { border-radius: 28px !important; }
+html[data-os='ios'] .card .art { border-radius: 16px; }
+html[data-os='ios'] .tr .thumb { border-radius: 10px; }

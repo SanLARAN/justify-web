@@ -1,0 +1,329 @@
+'use strict';
+// Justify Web — мобильный интерфейс (телефоны). Включается на узких сенсорных экранах.
+// Не дублирует логику: те же V.player, V.go, разделы и меню — меняется только оболочка:
+// шапка, нижние вкладки, мини-плеер над ними и полноэкранный «Сейчас играет» со свайпом вниз.
+(() => {
+  const V = window.V;
+  if (!V) return;
+  const { h, icon } = V;
+  const P = () => V.player;
+  const mq = matchMedia('(max-width: 760px), (pointer: coarse) and (max-width: 1024px) and (orientation: portrait)');
+  let built = false;
+  let el = {};
+
+  const fmt = (s) => (V.fmtTime ? V.fmtTime(s || 0) : `${Math.floor((s || 0) / 60)}:${String(Math.floor((s || 0) % 60)).padStart(2, '0')}`);
+  const cover = (t, cls) => {
+    const src = t && V.coverOf ? V.coverOf(t) : null;
+    return src ? h('img', { class: cls, src, alt: '', decoding: 'async' }) : h('div', { class: `${cls} m-noart` }, icon('note', 28));
+  };
+  const haptic = () => { try { navigator.vibrate && navigator.vibrate(8); } catch {} };
+
+  // ---------- вкладки ----------
+  const TABS = [
+    { id: 'home', label: 'Главная', ic: 'home', icOn: 'homeFill', go: () => V.go('home') },
+    { id: 'search', label: 'Поиск', ic: 'search', go: () => V.go('search', { q: (el.q && el.q.value.trim()) || '' }) },
+    { id: 'library', label: 'Медиатека', ic: 'library', go: () => openLib() },
+    { id: 'liked', label: 'Любимые', ic: 'heart', icOn: 'heartFill', go: () => V.go('liked') },
+  ];
+  const activeTab = () => {
+    if (document.body.classList.contains('m-lib')) return 'library';
+    const r = V.route && V.route.name;
+    if (r === 'search' || r === 'genre' || r === 'chart') return 'search';
+    if (r === 'liked') return 'liked';
+    if (r === 'playlist' || r === 'smart' || r === 'artist' || r === 'album') return 'library';
+    return r === 'home' ? 'home' : '';
+  };
+  const hasIcon = (n) => { try { return !!icon(n, 1); } catch { return false; } };
+
+  function build() {
+    built = true;
+    // В телефоне медиатека — полноэкранный лист, автосворачивание десктопа ей не нужно.
+    if (V.autoCollapsed) { const orig = V.autoCollapsed; V.autoCollapsed = () => (mq.matches ? false : orig()); }
+    if (V.settings.sbCollapsed && mq.matches) { V.settings.sbCollapsed = false; }
+    if (V.renderSidebar) V.renderSidebar();
+    document.body.classList.add('m-ui');
+    // шапка
+    el.q = h('input', { class: 'm-q', type: 'search', placeholder: 'Исполнитель, трек или ссылка', enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Поиск' });
+    const goQ = V.debounce(() => V.go('search', { q: el.q.value.trim() }, { replace: V.route.name === 'search' }), 380);
+    el.q.addEventListener('input', goQ);
+    el.q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { goQ.cancel && goQ.cancel(); el.q.blur(); V.store.addSearch && V.store.addSearch(el.q.value.trim()); V.go('search', { q: el.q.value.trim() }, { replace: V.route.name === 'search' }); } });
+    el.back = h('button', { class: 'm-ib m-back', 'aria-label': 'Назад', onclick: () => { haptic(); if (document.body.classList.contains('m-rp')) closeQueue(); else if (document.body.classList.contains('m-lib')) { closeLib(); routeUpd(); } else V.back(); } }, icon('left', 24));
+    el.title = h('div', { class: 'm-title' });
+    el.head = h('header', { class: 'm-head' },
+      el.back,
+      h('div', { class: 'm-brand', onclick: () => V.go('home') }, h('span', { class: 'm-logo' }, V.logoMark ? V.logoMark(16) : 'J'), el.title),
+      h('div', { class: 'm-search' }, icon('search', 18), el.q),
+      h('button', { class: 'm-ib', 'aria-label': 'Настройки', onclick: () => V.go('settings') }, icon('settings', 22)));
+    // мини-плеер
+    el.mArt = h('div', { class: 'm-mini-art' });
+    el.mT = h('div', { class: 'm-mini-t' });
+    el.mA = h('div', { class: 'm-mini-a' });
+    el.mPlay = h('button', { class: 'm-ib m-mini-play', 'aria-label': 'Пауза/воспроизведение', onclick: (e) => { e.stopPropagation(); haptic(); P().toggle(); } });
+    el.mNext = h('button', { class: 'm-ib', 'aria-label': 'Следующий', onclick: (e) => { e.stopPropagation(); haptic(); P().next(); } }, icon('next', 24));
+    el.mBar = h('i');
+    el.mini = h('div', { class: 'm-mini', role: 'button', 'aria-label': 'Открыть плеер', onclick: () => openNp() },
+      h('div', { class: 'm-mini-prog' }, el.mBar), el.mArt, h('div', { class: 'm-mini-txt' }, el.mT, el.mA), el.mPlay, el.mNext);
+    swipe(el.mini, { up: openNp, left: () => P().next(), right: () => P().prev() });
+    // вкладки
+    el.tabs = h('nav', { class: 'm-tabs', 'aria-label': 'Разделы' }, TABS.map((t) => {
+      const b = h('button', { class: 'm-tab', dataset: { tab: t.id }, onclick: () => { haptic(); closeQueue(); if (t.id !== 'library') closeLib(); t.go(); if (t.id === 'search') setTimeout(() => el.q.focus(), 60); } },
+        h('span', { class: 'm-tab-ic' }), h('span', { class: 'm-tab-l' }, t.label));
+      b._t = t;
+      return b;
+    }));
+    // «Сейчас играет»
+    el.npBg = h('div', { class: 'm-np-bg' });
+    el.npArt = h('div', { class: 'm-np-art' });
+    el.npT = h('div', { class: 'm-np-t' });
+    el.npA = h('div', { class: 'm-np-a' });
+    el.npLike = h('button', { class: 'm-ib m-np-like', 'aria-label': 'Нравится', onclick: () => { const t = P().current; if (!t) return; haptic(); V.store.toggleLike(t); upd(); el.npLike.classList.remove('pop'); void el.npLike.offsetWidth; el.npLike.classList.add('pop'); } });
+    el.seek = h('input', { class: 'm-seek', type: 'range', min: 0, max: 1000, value: 0, step: 1, 'aria-label': 'Позиция' });
+    el.tCur = h('span');
+    el.tDur = h('span');
+    let seeking = false;
+    el.seek.addEventListener('input', () => { seeking = true; const d = P().duration(); el.tCur.textContent = fmt((el.seek.value / 1000) * d); paintSeek(); });
+    el.seek.addEventListener('change', () => { const d = P().duration(); if (d) P().seek((el.seek.value / 1000) * d); seeking = false; });
+    el.seeking = () => seeking;
+    el.npPlay = h('button', { class: 'm-np-play', 'aria-label': 'Пауза/воспроизведение', onclick: () => { haptic(); P().toggle(); } });
+    el.shuf = h('button', { class: 'm-ib m-np-sm', 'aria-label': 'Перемешать', onclick: () => { haptic(); P().setShuffle(!P().shuffle); upd(); } }, icon('shuffle', 22));
+    el.rep = h('button', { class: 'm-ib m-np-sm', 'aria-label': 'Повтор', onclick: () => { haptic(); P().cycleRepeat(); upd(); } }, icon('repeat', 22));
+    const tool = (ic, label, fn) => h('button', { class: 'm-np-tool', onclick: () => { haptic(); fn(); } }, icon(ic, 22), h('span', null, label));
+    el.np = h('div', { class: 'm-np', role: 'dialog', 'aria-label': 'Сейчас играет', 'aria-hidden': 'true' },
+      el.npBg,
+      h('div', { class: 'm-np-in' },
+        h('div', { class: 'm-np-top' },
+          h('button', { class: 'm-ib', 'aria-label': 'Свернуть', onclick: () => closeNp() }, icon('down', 28)),
+          h('div', { class: 'm-np-ctx' }, h('small', null, 'Сейчас играет'), el.npCtx = h('b')),
+          h('button', { class: 'm-ib', 'aria-label': 'Ещё', onclick: (e) => { const t = P().current; if (t && V.ui && V.ui.trackMenu) V.ui.trackMenu([t], { x: innerWidth - 16, y: 70, alignRight: innerWidth - 16 }, {}); } }, icon('more', 24))),
+        h('div', { class: 'm-np-grab' }),
+        el.npArt,
+        h('div', { class: 'm-np-meta' }, h('div', { class: 'm-np-txt' }, el.npT, el.npA), el.npLike),
+        h('div', { class: 'm-np-seek' }, el.seek, h('div', { class: 'm-np-times' }, el.tCur, el.tDur)),
+        h('div', { class: 'm-np-ctl' },
+          el.shuf,
+          h('button', { class: 'm-ib m-np-big', 'aria-label': 'Предыдущий', onclick: () => { haptic(); P().prev(); } }, icon('prev', 36)),
+          el.npPlay,
+          h('button', { class: 'm-ib m-np-big', 'aria-label': 'Следующий', onclick: () => { haptic(); P().next(); } }, icon('next', 36)),
+          el.rep),
+        h('div', { class: 'm-np-tools' },
+          tool('mic', 'Текст', () => { closeNp(); V.go('lyrics'); }),
+          tool('queue', 'Очередь', () => { closeNp(); openQueue(); }),
+          V.wave && tool('wave', 'Волна', () => V.wave.toggle()),
+          V.wave && V.wave.fullscreen && tool('fs', 'Визуал', () => { closeNp(); V.wave.fullscreen(); }))));
+    dragClose(el.np);
+    swipe(el.npArt, { left: () => P().next(), right: () => P().prev() });
+
+    document.body.append(el.head, el.mini, el.tabs, el.np);
+    V.bus.on('player', upd);
+    V.bus.on('np', upd);
+    V.bus.on('time', tick);
+    V.bus.on('route', routeUpd);
+    V.bus.on('likes', upd);
+    // Роутер не всегда шлёт событие — следим за сменой раздела сами.
+    let lastRoute = '';
+    setInterval(() => { const k = JSON.stringify(V.route); if (k !== lastRoute) { lastRoute = k; routeUpd(); } }, 250);
+    setInterval(tick, 500);
+    upd();
+    routeUpd();
+  }
+
+  // ---------- медиатека: боковая панель десктопа как полноэкранный лист ----------
+  function openLib() { closeQueue(); document.body.classList.add('m-lib'); routeUpd(); }
+  function openQueue() {
+    if (V.settings.rightPanel !== 'queue' && V.toggleRight) V.toggleRight('queue');
+    document.body.classList.add('m-rp');
+    routeUpd();
+  }
+  function closeQueue() { if (!document.body.classList.contains('m-rp')) return; document.body.classList.remove('m-rp'); routeUpd(); }
+  function closeLib() { if (!document.body.classList.contains('m-lib')) return; document.body.classList.remove('m-lib'); if (built) routeUpd(); }
+  document.addEventListener('click', (e) => {
+    if (!built || !document.body.classList.contains('m-lib')) return;
+    if (e.target.closest('#sidebar .sb-item')) setTimeout(() => { closeLib(); routeUpd(); }, 30);
+  }, true);
+
+  // ---------- «Сейчас играет» ----------
+  function openNp() {
+    if (!P().current) return;
+    haptic();
+    el.np.classList.add('open');
+    el.np.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('m-np-on');
+    upd();
+  }
+  function closeNp() {
+    el.np.classList.remove('open');
+    el.np.style.transform = '';
+    el.np.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('m-np-on');
+  }
+  V.mobile = { openNp, closeNp, openLib, closeLib, openQueue, closeQueue, active: () => built && mq.matches };
+
+  function dragClose(node) {
+    let y0 = null, x0 = 0, dy = 0, t0 = 0;
+    node.addEventListener('touchstart', (e) => {
+      if (e.target.closest('input, .m-np-tools, .m-np-ctl')) return;
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; t0 = Date.now();
+      node.style.transition = 'none';
+    }, { passive: true });
+    node.addEventListener('touchmove', (e) => {
+      if (y0 === null) return;
+      dy = Math.max(0, e.touches[0].clientY - y0);
+      if (Math.abs(e.touches[0].clientX - x0) > dy && dy < 20) return;
+      node.style.transform = `translateY(${dy}px)`;
+      el.npBg.style.opacity = String(Math.max(0.35, 1 - dy / 600));
+    }, { passive: true });
+    node.addEventListener('touchend', () => {
+      if (y0 === null) return;
+      node.style.transition = '';
+      el.npBg.style.opacity = '';
+      const fast = dy > 60 && Date.now() - t0 < 260;
+      if (dy > 160 || fast) closeNp(); else node.style.transform = '';
+      y0 = null;
+    });
+  }
+  function swipe(node, { up, left, right }) {
+    let x0 = null, y0 = 0;
+    node.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    node.addEventListener('touchend', (e) => {
+      if (x0 === null) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (up && dy < -40 && Math.abs(dy) > Math.abs(dx)) { up(); return; }
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { haptic(); (dx < 0 ? left : right) && (dx < 0 ? left : right)(); }
+    });
+  }
+
+  // ---------- обновление ----------
+  let lastId = null;
+  function upd() {
+    if (!built) return;
+    const p = P();
+    const t = p.current;
+    document.body.classList.toggle('m-has-track', !!t);
+    const playing = p.state === 'playing' || (p.isPlaying && p.isPlaying() && p.state !== 'paused');
+    el.mPlay.replaceChildren(icon(playing ? 'pause' : 'play', 26));
+    el.npPlay.replaceChildren(icon(playing ? 'pause' : 'play', 34));
+    el.np.classList.toggle('playing', !!playing);
+    el.shuf.classList.toggle('on', !!p.shuffle);
+    el.rep.classList.toggle('on', p.repeat && p.repeat !== 'off');
+    el.rep.replaceChildren(icon(p.repeat === 'one' && hasIcon('repeatOne') ? 'repeatOne' : 'repeat', 22));
+    if (!t) return;
+    const liked = V.store.isLiked && V.store.isLiked(t.id);
+    el.npLike.classList.toggle('on', !!liked);
+    el.npLike.replaceChildren(icon(liked && hasIcon('heartFill') ? 'heartFill' : 'heart', 26));
+    if (t.id === lastId) return;
+    lastId = t.id;
+    el.mT.textContent = el.npT.textContent = t.title || '';
+    el.mA.textContent = el.npA.textContent = t.artist || '';
+    el.mArt.replaceChildren(cover(t, 'm-img'));
+    const big = cover(t, 'm-img');
+    el.npArt.replaceChildren(big);
+    el.npArt.classList.remove('in'); void el.npArt.offsetWidth; el.npArt.classList.add('in');
+    el.npCtx.textContent = (p.context && (p.context.title || p.context.name)) || (V.wave && V.wave.isWave && V.wave.isWave() ? 'Моя волна' : 'Очередь');
+    const src = V.coverOf ? V.coverOf(t) : null;
+    el.npBg.style.backgroundImage = src ? `url("${String(src).replace(/"/g, '%22')}")` : '';
+    if (V.coverColor && src) V.coverColor(src).then((c) => { if (c && lastId === t.id) { document.body.style.setProperty('--m-cc', c); } }).catch(() => {});
+    if ('mediaSession' in navigator && src) {
+      try { navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, artwork: [{ src, sizes: '512x512' }] }); } catch {}
+    }
+  }
+  function paintSeek() { el.seek.style.setProperty('--p', `${el.seek.value / 10}%`); }
+  function tick() {
+    if (!built || !P().current) return;
+    const d = P().duration() || 0, c = P().time() || 0;
+    const f = d ? Math.min(1, c / d) : 0;
+    el.mBar.style.transform = `scaleX(${f})`;
+    if (!el.np.classList.contains('open') || el.seeking()) return;
+    el.seek.value = Math.round(f * 1000);
+    paintSeek();
+    el.tCur.textContent = fmt(c);
+    el.tDur.textContent = d ? `-${fmt(Math.max(0, d - c))}` : '';
+  }
+  const TITLES = { home: '', search: 'Поиск', liked: 'Любимые треки', settings: 'Настройки', lyrics: 'Текст песни', smart: 'Подборка', recap: 'Итоги', quiz: 'Викторина' };
+  function routeUpd() {
+    if (!built) return;
+    const r = (V.route && V.route.name) || 'home';
+    const tab = activeTab();
+    for (const b of el.tabs.children) {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle('on', on);
+      const t = b._t;
+      b.firstChild.replaceChildren(icon(on && t.icOn && hasIcon(t.icOn) ? t.icOn : t.ic, 26));
+    }
+    document.body.dataset.mRoute = document.body.classList.contains('m-lib') ? 'library' : r;
+    document.body.classList.toggle('m-sub', r !== 'home' || document.body.classList.contains('m-lib') || document.body.classList.contains('m-rp'));
+    el.title.textContent = document.body.classList.contains('m-rp') ? 'Очередь' : document.body.classList.contains('m-lib') ? 'Медиатека' : TITLES[r] != null ? TITLES[r] : '';
+    if (r === 'search' && V.route.params && typeof V.route.params.q === 'string' && document.activeElement !== el.q) el.q.value = V.route.params.q;
+    if (r === 'lyrics') closeNp();
+  }
+
+  // ---------- тап по строке трека = воспроизведение (на десктопе — двойной клик) ----------
+  document.addEventListener('click', (e) => {
+    if (!built || !mq.matches) return;
+    const r = e.target.closest('.tr');
+    if (!r || e.target.closest('button, a, input, .badge')) return;
+    const play = r.querySelector('.play');
+    if (play) { e.stopPropagation(); e.preventDefault(); haptic(); play.click(); }
+  }, true);
+  // Долгое нажатие на строку — меню трека.
+  let lp = null;
+  document.addEventListener('touchstart', (e) => {
+    if (!built || !mq.matches) return;
+    const r = e.target.closest('.tr');
+    if (!r) return;
+    clearTimeout(lp);
+    lp = setTimeout(() => { const m = r.querySelector('.more'); if (m) { haptic(); m.click(); } }, 520);
+  }, { passive: true });
+  for (const ev of ['touchend', 'touchmove', 'touchcancel']) document.addEventListener(ev, () => clearTimeout(lp), { passive: true });
+
+  // Медиаклавиши экрана блокировки / наушников
+  if ('mediaSession' in navigator) {
+    const ms = navigator.mediaSession;
+    const set = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
+    set('play', () => P().play());
+    set('pause', () => P().pause());
+    set('nexttrack', () => P().next());
+    set('previoustrack', () => P().prev());
+    set('seekto', (d) => { if (d && d.seekTime != null) P().seek(d.seekTime); });
+  }
+
+  const apply = () => {
+    if (mq.matches && !built) build();
+    document.body.classList.toggle('m-ui', mq.matches);
+    if (!mq.matches) { closeLib(); if (el.np) closeNp(); }
+  };
+  V.bus.on('ready', () => { apply(); setTimeout(() => document.body.classList.add('m-ready'), 50); });
+  mq.addEventListener('change', apply);
+  if (V.route && V.route.name) apply();
+})();
+
+// ---------- веб: блок «Подключение к компьютеру» в настройках ----------
+(() => {
+  const V = window.V, JW = window.JW;
+  if (!V || !JW || JW.mode === 'server') return;
+  const { h } = V;
+  const card = () => {
+    const st = JW.mode === 'remote'
+      ? h('p', null, 'Подключено к вашему компьютеру: все источники, YouTube через ваш прокси, общая медиатека.')
+      : h('p', null, 'Сейчас — автономный режим: Зайцев.нет и Audius прямо в браузере, медиатека хранится на этом устройстве. ',
+        'Чтобы получить всё (YouTube Music, SoundCloud, медиатеку с компьютера, эквалайзер), запустите на ПК «Justify Web — телефон» и отсканируйте QR-код.');
+    const inp = h('input', { class: 'jw-in', placeholder: 'Или вставьте ссылку подключения', autocomplete: 'off' });
+    const go = () => { const m = inp.value.match(/connect=([A-Za-z0-9_-]+)/); if (!m) { V.toast('Это не ссылка подключения Justify', { type: 'error' }); return; } location.hash = `connect=${m[1]}`; location.reload(); };
+    return h('div', { class: 'jw-card' },
+      h('div', { class: 'jw-h' }, h('span', { class: `jw-dot ${JW.mode}` }), JW.mode === 'remote' ? 'Justify на компьютере' : 'Автономный режим'),
+      st,
+      JW.mode === 'remote'
+        ? h('button', { class: 'btn btn-white btn-sm', onclick: () => JW.disconnect() }, 'Отключиться')
+        : h('div', { class: 'jw-row' }, inp, h('button', { class: 'btn btn-white btn-sm', onclick: go }, 'Подключить')));
+  };
+  let last = '';
+  setInterval(() => {
+    const view = document.getElementById('view');
+    if (!view || !V.route || V.route.name !== 'settings') { last = ''; return; }
+    if (view.querySelector('.jw-card')) return;
+    const k = String(Date.now());
+    if (last === k) return;
+    last = k;
+    view.prepend(card());
+  }, 300);
+})();

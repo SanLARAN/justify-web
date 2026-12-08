@@ -1,0 +1,8 @@
+/* ===== Justify Web: адаптивность десктопного интерфейса (планшеты, узкие окна) ===== */
+@media (max-width: 1180px) {
+  body:not(.m-ui) .app { grid-template-columns: var(--sb-w) minmax(0, 1fr) !important; }
+  body:not(.m-ui) .rightpanel { display: none !important; }
+}
+@media (max-width: 980px) { body:not(.m-ui) .app { --sb-w: 72px !important; } }
+@media (pointer: coarse) { body:not(.m-ui) .icon-btn { min-width: 38px; min-height: 38px; } }
+html[data-web] body { overscroll-behavior: none; }
