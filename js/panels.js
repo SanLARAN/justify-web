@@ -1397,7 +1397,54 @@
     // Discord
     box.append(discordSection(row));
     // Прокси и VPN
+    
+  // ---------- Телефон и веб-версия ----------
+  function phoneSection(row) {
+    const qrBox = h('div', { class: 'phone-qr' });
+    const linkIn = h('input', { class: 'input phone-link', readonly: true, 'aria-label': 'Ссылка подключения', onclick: (e) => e.currentTarget.select() });
+    const status = h('div', { class: 'd' }, 'Загрузка…');
+    const copyBtn = h('button', { class: 'btn btn-outline', onclick: async () => {
+      if (!linkIn.value) return;
+      try { await navigator.clipboard.writeText(linkIn.value); copyBtn.textContent = 'Скопировано'; setTimeout(() => { copyBtn.textContent = 'Копировать ссылку'; }, 1500); } catch {}
+    } }, 'Копировать ссылку');
+    const paint = (invite, pending) => {
+      V.clear(qrBox);
+      if (!invite) {
+        status.textContent = pending ? 'Туннель поднимается — обычно это 5–15 секунд…' : 'Доступ выключен или туннель недоступен. QR появится сам, когда всё будет готово.';
+        linkIn.value = '';
+        return;
+      }
+      status.textContent = 'Наведите камеру телефона — откроется Justify с вашей медиатекой и всеми источниками. Телефон также становится пультом плеера.';
+      linkIn.value = invite;
+      if (window.JWQR) {
+        const wrap = h('div', { class: 'phone-qr-img' });
+        wrap.innerHTML = window.JWQR(invite, 4);
+        qrBox.append(wrap);
+      }
+    };
+    const refresh = () => V.api('remoteInfo').then((st) => { if (st) { sw.set(st.enabled); paint(st.enabled ? st.invite : '', st.pending); } }).catch(() => { status.textContent = 'Модуль доступа недоступен'; });
+    const toggle = ui.switch(V.settings.remoteAccess !== false, async (on) => {
+      try { await V.api('remoteSetEnabled', { on }); V.settings.remoteAccess = on; V.store.saveSettings(); refresh(); } catch (e) { V.toast(e.message, { type: 'err' }); }
+    }, 'Доступ с телефона');
+    const sw = { set(on) { toggle.classList.toggle('on', !!on); toggle.setAttribute('aria-checked', on ? 'true' : 'false'); } };
+    const sec = h('section', { class: 'set-section', 'data-sec': 'phone' }, h('h2', null, 'Телефон и веб-версия'),
+      row('Доступ с телефона', 'Justify поднимает защищённый ключом туннель: телефон открывает веб-версию и играет музыку через этот компьютер — из любой сети. Работает, пока приложение запущено.', toggle),
+      h('div', { class: 'set-row' }, h('div', { style: { minWidth: 0, flex: 1 } }, h('div', { class: 't' }, 'Подключение по QR-коду'), status,
+        h('div', { class: 'input-row' }, linkIn, copyBtn)), qrBox),
+      h('details', { class: 'dc-how px-how' },
+        h('summary', null, 'Как это работает и что с безопасностью'),
+        h('ol', { class: 'steps' },
+          h('li', null, 'Телефон сканирует код и открывает веб-версию Justify — она подключается к этому компьютеру через зашифрованный туннель.'),
+          h('li', null, 'В ссылке — секретный ключ. Без него доступ невозможен; файлы компьютера через веб-версию недоступны в принципе, только музыка и медиатека.'),
+          h('li', null, 'Адрес туннеля иногда меняется — телефон находит новый сам, ничего пересканировать не нужно.'),
+          h('li', null, 'На телефоне включите режим «Пульт» — и сможете управлять воспроизведением на этом компьютере: пауза, переключение, громкость.'))));
+    V.bus.on('native:remote', (d) => { if (d && d.kind === 'tunnel') paint(d.invite || '', !d.url); });
+    refresh();
+    return sec;
+  }
+
     box.append(proxySection(row));
+    box.append(phoneSection(row));
     // Скорость и кэш
     const cache = V.settings.cache;
     const cacheD = h('div', { class: 'd' }, 'Считаем…');

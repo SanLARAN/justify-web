@@ -327,3 +327,167 @@
     view.prepend(card());
   }, 300);
 })();
+
+// ---------- веб: сканер QR камерой + режим «Пульт» ----------
+(() => {
+  const V = window.V, JW = window.JW;
+  if (!V || !JW) return;
+  const { h, icon } = V;
+
+  // ---------- сканер QR ----------
+  // jsQR подгружаем только при открытии сканера — 250 КБ не нужны каждому посетителю.
+  const loadJsqr = () => new Promise((ok, no) => {
+    if (window.jsQR) return ok();
+    const s = document.createElement('script');
+    s.src = 'jsqr.min.js';
+    s.onload = () => ok();
+    s.onerror = () => no(new Error('Не загрузился модуль сканера'));
+    document.head.append(s);
+  });
+  async function scanQr() {
+    try { await loadJsqr(); } catch (e) { V.toast(e.message, { type: 'error' }); return; }
+    let stream = null, raf = 0, done = false;
+    const video = h('video', { class: 'jw-scan-v', playsinline: true, muted: true });
+    const close = () => {
+      done = true;
+      cancelAnimationFrame(raf);
+      try { stream && stream.getTracks().forEach((t) => t.stop()); } catch {}
+      ov.remove();
+    };
+    const ov = h('div', { class: 'jw-scan-ov', onclick: (e) => { if (e.target === ov) close(); } },
+      h('div', { class: 'jw-scan-box' },
+        h('div', { class: 'jw-scan-h' }, h('b', null, 'Сканирование QR-кода'), h('button', { class: 'm-ib', 'aria-label': 'Закрыть', onclick: close }, icon('close', 24))),
+        video,
+        h('p', null, 'Наведите камеру на QR-код в настройках Justify на компьютере')));
+    document.body.append(ov);
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch {
+      close();
+      V.toast('Камера недоступна — проверьте разрешение в браузере', { type: 'error' });
+      return;
+    }
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    const cv = document.createElement('canvas');
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    const tick = () => {
+      if (done) return;
+      if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth) {
+        cv.width = video.videoWidth;
+        cv.height = video.videoHeight;
+        cx.drawImage(video, 0, 0);
+        try {
+          const img = cx.getImageData(0, 0, cv.width, cv.height);
+          const qr = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+          if (qr && qr.data) {
+            const m = String(qr.data).match(/connect=([A-Za-z0-9_-]+)/);
+            if (m) {
+              close();
+              V.toast('Код считан — подключаюсь', { type: 'ok' });
+              location.hash = `connect=${m[1]}`;
+              setTimeout(() => location.reload(), 300);
+              return;
+            }
+          }
+        } catch {}
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+  JW.scanQr = scanQr;
+
+  // Кнопка сканера в карточке подключения (рядом с полем ссылки).
+  setInterval(() => {
+    const card = document.querySelector('.jw-card .jw-row');
+    if (!card || card.querySelector('.jw-scanbtn') || !/Android|iPhone|iPad/i.test(navigator.userAgent)) return;
+    card.append(h('button', { class: 'btn btn-outline btn-sm jw-scanbtn', onclick: scanQr }, 'Сканировать QR'));
+  }, 600);
+
+  // ---------- режим «Пульт» ----------
+  // Телефон управляет плеером на компьютере. Включается кнопкой в «Сейчас играет»:
+  // V.player подменяется фасадом, который шлёт команды на ПК и читает его состояние,
+  // поэтому весь интерфейс (мини-плеер, seek, кнопки, обложка) работает прозрачно.
+  if (JW.mode !== 'remote') return;
+  const rc = { on: false, st: null, pollAt: 0 };
+  JW.rc = rc;
+  const cmd = (c, value) => { V.api('remoteCmd', { cmd: c, value }).catch(() => {}); setTimeout(poll, 400); };
+  rc.cmd = cmd;
+  async function poll() {
+    try {
+      const st = await V.api('remoteState');
+      if (st) {
+        const had = rc.st && rc.st.t && rc.st.t.id;
+        rc.st = st;
+        rc.pollAt = Date.now();
+        V.bus.emit('player');
+        if (st.t && st.t.id !== had) V.bus.emit('time');
+      }
+    } catch {}
+  }
+  rc.poll = poll;
+  setInterval(() => { if (rc.on) poll(); }, 2500);
+
+  // Позиция между опросами докручивается локально, если на ПК играет.
+  const rcPos = () => {
+    if (!rc.st) return 0;
+    if (!rc.st.playing) return rc.st.pos || 0;
+    return Math.min(rc.st.dur || Infinity, (rc.st.pos || 0) + (Date.now() - rc.pollAt) / 1000);
+  };
+  const trackOf = (t) => (t ? { id: t.id, title: t.title, artist: t.artist, duration: t.duration, src: t.src, cover: t.cover } : null);
+  const facade = {
+    queue: [], order: [], pos: -1, manual: [], attached: false, error: null, buffering: false,
+    get current() { return trackOf(rc.st && rc.st.t); },
+    get state() { return rc.st ? rc.st.state || (rc.st.playing ? 'playing' : 'paused') : 'idle'; },
+    get shuffle() { return !!(rc.st && rc.st.shuffle); },
+    get repeat() { return (rc.st && rc.st.repeat) || 'off'; },
+    get context() { return rc.st && rc.st.ctx ? { title: `${rc.st.ctx} · на ПК` } : { title: 'На компьютере' }; },
+    isPlaying: () => !!(rc.st && rc.st.playing),
+    isCurrent: (t) => !!(rc.st && rc.st.t && t && rc.st.t.id === t.id),
+    toggle: () => cmd('toggle'),
+    play: () => cmd('play'),
+    pause: () => cmd('pause'),
+    next: () => cmd('next'),
+    prev: () => cmd('prev'),
+    seek: (t) => { cmd('seek', Math.round(t * 10) / 10); if (rc.st) { rc.st.pos = t; rc.pollAt = Date.now(); } },
+    seekBy: (d) => cmd('seekBy', d),
+    setShuffle: (on) => cmd('shuffle', on),
+    cycleRepeat: () => cmd('repeat', 'cycle'),
+    time: rcPos,
+    duration: () => (rc.st && rc.st.dur) || (rc.st && rc.st.t && rc.st.t.duration) || 0,
+    nextTrack: () => trackOf(rc.st && rc.st.next),
+    upcoming: () => [],
+    volume: () => (rc.st && rc.st.vol != null ? rc.st.vol : 1),
+    setVolume: (v) => cmd('volume', v),
+  };
+
+  let realPlayer = null;
+  function setRc(on) {
+    if (on === rc.on) return;
+    rc.on = on;
+    if (on) {
+      realPlayer = V.player;
+      V.player = facade;
+      poll();
+      V.toast('Пульт: управляете плеером компьютера', { type: 'ok' });
+    } else {
+      if (realPlayer) V.player = realPlayer;
+      realPlayer = null;
+    }
+    document.body.classList.toggle('m-rc-on', on);
+    const b = document.querySelector('.jw-rcbtn');
+    if (b) b.classList.toggle('on', on);
+    V.bus.emit('player');
+  }
+  rc.setRc = setRc;
+
+  const iv = setInterval(() => {
+    const tools = document.querySelector('.m-np-tools');
+    if (!tools) return;
+    clearInterval(iv);
+    const hapt = () => { try { navigator.vibrate && navigator.vibrate(8); } catch {} };
+    tools.append(h('button', { class: 'm-np-tool jw-rcbtn', onclick: () => { hapt(); setRc(!rc.on); } },
+      icon('cast', 22), h('span', null, 'Пульт')));
+  }, 700);
+})();

@@ -176,3 +176,15 @@ body.m-ui .jw-card { margin: 12px 16px 4px; }
 .jw-card p { color: var(--text-2); font-size: 14px; line-height: 1.5; margin: 8px 0 12px; }
 .jw-row { display: flex; gap: 8px; }
 .jw-in { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, .1); color: #fff; }
+
+/* Сканер QR */
+.jw-scan-ov { position: fixed; inset: 0; z-index: 400; background: rgba(0,0,0,.82); display: grid; place-items: center; padding: 20px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.jw-scan-box { width: min(420px, 100%); background: #161616; border-radius: 24px; padding: 16px; }
+.jw-scan-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.jw-scan-v { width: 100%; border-radius: 16px; background: #000; aspect-ratio: 3/4; object-fit: cover; }
+.jw-scan-box p { color: #999; font-size: 13px; text-align: center; margin: 10px 4px 2px; }
+
+/* Режим пульта */
+.jw-rcbtn.on { color: var(--accent, #1ed760); }
+.jw-rcbtn.on svg { filter: drop-shadow(0 0 6px var(--accent, #1ed760)); }
+.m-rc-on .m-np-ctx small::after { content: ' · пульт'; color: var(--accent, #1ed760); }

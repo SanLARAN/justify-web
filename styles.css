@@ -1701,3 +1701,9 @@ body:not(.mini) .pb-play:has(.pp-ic.on) { box-shadow: 0 0 0 0 transparent, 0 0 2
 .wl-note{font-size:clamp(16px,1.6vw,20px);color:rgba(255,255,255,.45);font-style:italic}
 /* кнопка текста активна — акцентная */
 .wv-fs-b.on{color:var(--accent,#8b7cf6);border-color:color-mix(in srgb,var(--accent,#8b7cf6) 55%,transparent)}
+
+/* Телефон и веб-версия: QR в настройках */
+.phone-qr { display: flex; align-items: center; gap: 16px; margin-top: 10px; }
+.phone-qr-img { background: #fff; padding: 10px; border-radius: 16px; line-height: 0; width: max-content; box-shadow: 0 2px 14px rgba(0,0,0,.35); }
+.phone-qr-img svg { width: 168px; height: 168px; }
+.phone-link { min-width: 0; flex: 1; font-size: 11px; opacity: .8; }
