@@ -491,3 +491,42 @@
       icon('cast', 22), h('span', null, 'Пульт')));
   }, 700);
 })();
+
+// ---------- iOS: подсказка «Добавить на экран Домой» ----------
+// iOS не показывает баннер установки сам — только инструкция. Показываем один раз в несколько
+// дней и только в Safari в браузере (в уже установленном PWA navigator.standalone === true).
+(() => {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  if (!ios || standalone) return;
+  const LSK = 'justify:installhint';
+  let last = 0;
+  try { last = +localStorage.getItem(LSK) || 0; } catch {}
+  if (Date.now() - last < 4 * 864e5) return;
+  const V = window.V;
+  if (!V || !V.h) return;
+  const { h, icon } = V;
+  const show = () => {
+    if (!document.body || document.querySelector('.jw-install')) return;
+    const close = () => { try { localStorage.setItem(LSK, String(Date.now())); } catch {} ov.remove(); };
+    const ov = h('div', { class: 'jw-install', onclick: (e) => { if (e.target === ov) close(); } },
+      h('div', { class: 'jw-install-card' },
+        h('img', { class: 'jw-install-icon', src: 'apple-touch-icon.png', alt: '' }),
+        h('b', null, 'Justify как приложение'),
+        h('p', null, 'Добавьте на экран «Домой» — будет открываться на весь экран, без браузера, со своей иконкой.'),
+        h('ol', null,
+          h('li', null, 'Нажмите ', h('span', { class: 'jw-share-ic' }, '⎋'), ' «Поделиться» внизу Safari'),
+          h('li', null, 'Прокрутите и выберите «На экран „Домой"»'),
+          h('li', null, 'Готово — значок Justify появится рядом с приложениями')),
+        h('div', { class: 'jw-install-btns' },
+          h('button', { class: 'btn btn-white', onclick: close }, 'Понятно'))));
+    document.body.append(ov);
+  };
+  // только когда интерфейс прогрелся и если это телефонный режим
+  const t = setInterval(() => {
+    if (!document.body || !document.body.classList.contains('m-ui')) return;
+    clearInterval(t);
+    setTimeout(show, 4000);
+  }, 800);
+  setTimeout(() => clearInterval(t), 15000);
+})();

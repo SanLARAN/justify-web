@@ -188,3 +188,15 @@ body.m-ui .jw-card { margin: 12px 16px 4px; }
 .jw-rcbtn.on { color: var(--accent, #1ed760); }
 .jw-rcbtn.on svg { filter: drop-shadow(0 0 6px var(--accent, #1ed760)); }
 .m-rc-on .m-np-ctx small::after { content: ' · пульт'; color: var(--accent, #1ed760); }
+
+/* iOS: подсказка установки PWA */
+.jw-install { position: fixed; inset: 0; z-index: 380; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: jwFade .3s ease; }
+.jw-install-card { width: min(430px, 100%); background: rgba(28,28,30,.92); backdrop-filter: blur(30px) saturate(1.5); -webkit-backdrop-filter: blur(30px) saturate(1.5); border: .5px solid rgba(255,255,255,.18); border-radius: 28px 28px 0 0; padding: 24px 22px calc(20px + env(safe-area-inset-bottom, 0px)); text-align: center; animation: jwUp .38s cubic-bezier(.32,1.4,.5,1); }
+.jw-install-icon { width: 64px; height: 64px; border-radius: 15px; margin-bottom: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
+.jw-install-card b { font-size: 19px; display: block; margin-bottom: 6px; }
+.jw-install-card p { color: #b8b8b8; font-size: 14px; line-height: 1.45; margin: 0 0 12px; }
+.jw-install-card ol { text-align: left; margin: 0 0 16px; padding-left: 20px; color: #d5d5d5; font-size: 14px; line-height: 1.9; }
+.jw-share-ic { display: inline-block; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; padding: 0 6px; font-size: 13px; }
+.jw-install-btns { display: flex; justify-content: center; }
+@keyframes jwFade { from { opacity: 0; } }
+@keyframes jwUp { from { transform: translateY(60px); opacity: .4; } }
