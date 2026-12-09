@@ -211,7 +211,9 @@
     root.append(left,
       h('div', { class: 'pb-center' }, h('div', { class: 'pb-controls' }, shuffle, prev, play, next, repeat), h('div', { class: 'pb-progress' }, tcur, seek.el, tdur)),
       h('div', { class: 'pb-right' }, miniBtn, fsBtn, npBtn, lyrBtn, qBtn, frBtn, djBtn, eqBtn, volBtn, vol.el));
+    for (const [el, k] of [[miniBtn, 'mini'], [fsBtn, 'fs'], [npBtn, 'np'], [lyrBtn, 'lyr'], [qBtn, 'queue'], [frBtn, 'friends'], [djBtn, 'dj'], [eqBtn, 'eq']]) el.dataset.pbkey = k;
     pb = { left, seek, vol, shuffle, prev, play, next, repeat, miniBtn, npBtn, lyrBtn, qBtn, frBtn, djBtn, eqBtn, volBtn, tcur, tdur, lastTrack: null };
+    applyPbButtons();
   }
   // Левая часть: обложка, название, исполнитель. При смене трека — как в Apple Music:
   // старая обложка растворяется, новая «пружинит» из глубины, текст выплывает снизу.
@@ -283,8 +285,26 @@
     pb.volBtn.setAttribute('aria-label', label);
     pb.volBtn.dataset.tip = label;
   }
+  // Какие кнопки показывать в плеербаре — настраивается (Настройки → Оформление).
+  const PB_BUTTONS = [
+    ['mini', 'Компактный режим'], ['fs', 'Полноэкранный визуал'], ['np', 'Сейчас играет'], ['lyr', 'Текст песни'],
+    ['queue', 'Очередь'], ['friends', 'Друзья'], ['dj', 'Переходы'], ['eq', 'Эквалайзер'],
+  ];
+  function applyPbButtons() {
+    const conf = V.settings.pbButtons || {};
+    const rootEl = document.getElementById('playerbar');
+    if (!rootEl) return;
+    for (const [k] of PB_BUTTONS) {
+      const el = rootEl.querySelector(`[data-pbkey="${k}"]`);
+      if (el) el.style.display = conf[k] === false ? 'none' : '';
+    }
+  }
+  V.applyPbButtons = applyPbButtons;
+  V.PB_BUTTONS = PB_BUTTONS;
+
   V.renderPlayerbar = () => {
     if (!pb) buildPlayerbar();
+    else applyPbButtons();
     renderLeft();
     const st = P().state;
     const loading = st === 'loading';
@@ -1511,6 +1531,14 @@
     renderYt({ ready: false });
     V.api('ytdlpStatus').then(renderYt).catch(() => {});
     box.append(h('section', { class: 'set-section', 'data-sec': 'youtube' }, h('h2', null, 'YouTube'), ytRow, ytCookiesBlock(row)));
+    // Кнопки плеербара: выбор, что показывать справа внизу.
+    const pbRow = row('Кнопки плеербара', 'Что показывать справа внизу: очередь, текст, эквалайзер и остальное.', h('button', { class: 'btn btn-outline', onclick: () => {
+      const conf = { ...(V.settings.pbButtons || {}) };
+      const rows = V.PB_BUTTONS.map(([k, name]) => h('div', { class: 'set-row' },
+        h('div', null, h('div', { class: 't' }, name)),
+        h('div', { class: 'ctl' }, ui.switch(conf[k] !== false, (on) => { conf[k] = on; }, name))));
+      const m = ui.modal({ title: 'Кнопки плеербара', body: rows, foot: [h('button', { class: 'btn btn-white', onclick: () => { V.settings.pbButtons = conf; V.store.saveSettings(); V.applyPbButtons(); m.close(); } }, 'Готово')] });
+    } }, 'Настроить'));
     // Оформление
     const sw = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Акцентный цвет' });
     const renderSw = () => {
@@ -1581,7 +1609,7 @@
       ui.switch(V.settings.motion !== false, (on) => { V.settings.motion = on; V.store.saveSettings(); }, 'Анимации интерфейса'));
     const threadRow = row('Нить спектра над плеером', 'Тонкая живая линия музыки вдоль верхней кромки нижней панели — в акцентном цвете.',
       ui.switch(V.settings.thread !== false, (on) => { V.settings.thread = on; V.store.saveSettings(); if (V.motion) V.motion.remount(); }, 'Нить спектра над плеером'));
-    box.append(h('section', { class: 'set-section', 'data-sec': 'look' }, h('h2', null, 'Оформление'), V.theme ? V.theme.row(row) : null, row('Акцентный цвет', 'Цвет кнопок, ползунков и активных элементов.', sw), dynRowBox, motionRow, threadRow, bgBox));
+    box.append(h('section', { class: 'set-section', 'data-sec': 'look' }, h('h2', null, 'Оформление'), pbRow, V.theme ? V.theme.row(row) : null, row('Акцентный цвет', 'Цвет кнопок, ползунков и активных элементов.', sw), dynRowBox, motionRow, threadRow, bgBox));
     // Обновления
     if (V.updates) box.append(V.updates.section(row));
     // Данные
@@ -1606,7 +1634,42 @@
       h('p', { class: 'd' }, `Justify ${V.appVersion || ''} — бесплатный музыкальный плеер. Музыка воспроизводится напрямую с сайтов Зайцев.нет, SoundCloud, YouTube и Audius; Justify ничего не хранит на своих серверах. Тексты песен — LRCLIB.`)));
     // Поддержать автора — в самом низу настроек. Ссылки — из package.json (V.funding).
     if (V.funding && V.funding.length) {
-      box.append(h('section', { class: 'set-section set-support', 'data-sec': 'support' }, h('h2', null, 'Поддержать Justify'),
+      if (window.JUSTIFY_WEB && V.webSettingsSection) { try { const wsec = V.webSettingsSection(row); if (wsec) box.append(wsec); } catch (e) { console.error('web-settings', e); } }
+    // Навигация по разделам: липкие чипсы под шапкой, активный следует за прокруткой.
+    setTimeout(() => {
+      const secs = [...box.querySelectorAll('.set-section[data-sec]')];
+      if (secs.length < 4 || box.querySelector('.set-nav')) return;
+      const nav = h('div', { class: 'set-nav', role: 'navigation', 'aria-label': 'Разделы настроек' });
+      const chips = new Map();
+      for (const sec of secs) {
+        const h2 = sec.querySelector('h2');
+        if (!h2) continue;
+        const chip = h('button', { class: 'set-nav-chip', onclick: () => {
+          sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          for (const c of chips.values()) c.classList.remove('on');
+          chip.classList.add('on');
+        } }, h2.textContent.trim());
+        chips.set(sec, chip);
+        nav.append(chip);
+      }
+      head.append(nav);
+      head.classList.add('with-nav');
+      const scroller = view.closest('.main-scroll') || view.parentElement;
+      if (scroller) {
+        const spy = () => {
+          const top = scroller.getBoundingClientRect().top + 150;
+          let cur = null;
+          for (const sec of chips.keys()) { if (sec.getBoundingClientRect().top <= top) cur = sec; }
+          if (!cur) cur = chips.keys().next().value;
+          for (const [sec, chip] of chips) chip.classList.toggle('on', sec === cur);
+          const on = chips.get(cur);
+          if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        };
+        scroller.addEventListener('scroll', V.debounce(spy, 60), { passive: true });
+        spy();
+      }
+    }, 60);
+    box.append(h('section', { class: 'set-section set-support', 'data-sec': 'support' }, h('h2', null, 'Поддержать Justify'),
         h('div', { class: 'set-row' },
           h('div', null, h('div', { class: 't' }, 'Justify бесплатный и без рекламы'),
             h('div', { class: 'd' }, 'Если он вам нравится, можно поддержать автора любой суммой. Это помогает делать новые функции и держать всё бесплатным.')),

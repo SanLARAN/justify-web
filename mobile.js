@@ -16,7 +16,7 @@
     const src = t && V.coverOf ? V.coverOf(t) : null;
     return src ? h('img', { class: cls, src, alt: '', decoding: 'async' }) : h('div', { class: `${cls} m-noart` }, icon('note', 28));
   };
-  const haptic = () => { try { navigator.vibrate && navigator.vibrate(8); } catch {} };
+  const haptic = () => { if (V.settings.mobileHaptics === false) return; try { navigator.vibrate && navigator.vibrate(8); } catch {} };
 
   // ---------- вкладки ----------
   const TABS = [
@@ -63,7 +63,8 @@
     el.mBar = h('i');
     el.mini = h('div', { class: 'm-mini', role: 'button', 'aria-label': 'Открыть плеер', onclick: () => openNp() },
       h('div', { class: 'm-mini-prog' }, el.mBar), el.mArt, h('div', { class: 'm-mini-txt' }, el.mT, el.mA), el.mPlay, el.mNext);
-    swipe(el.mini, { up: openNp, left: () => P().next(), right: () => P().prev() });
+    swipe(el.mini, { up: openNp });
+    dragSkip(el.mini, { left: () => P().next(), right: () => P().prev(), rotate: false });
     // вкладки
     el.tabs = h('nav', { class: 'm-tabs', 'aria-label': 'Разделы' }, TABS.map((t) => {
       const b = h('button', { class: 'm-tab', dataset: { tab: t.id }, onclick: () => { haptic(); closeQueue(); if (t.id !== 'library') closeLib(); t.go(); if (t.id === 'search') setTimeout(() => el.q.focus(), 60); } },
@@ -111,7 +112,7 @@
           V.wave && tool('wave', 'Волна', () => V.wave.toggle()),
           V.wave && V.wave.fullscreen && tool('fs', 'Визуал', () => { closeNp(); V.wave.fullscreen(); }))));
     dragClose(el.np);
-    swipe(el.npArt, { left: () => P().next(), right: () => P().prev() });
+    dragSkip(el.npArt, { left: () => P().next(), right: () => P().prev() });
 
     document.body.append(el.head, el.mini, el.tabs, el.np);
     V.bus.on('player', upd);
@@ -181,6 +182,49 @@
       y0 = null;
     });
   }
+  // Свайп-трек с анимацией: обложка следует за пальцем и улетает за край в сторону пропуска.
+  const swipesOn = () => V.settings.mobileSwipes !== false;
+  function dragSkip(node, { left, right, rotate = true }) {
+    let x0 = null, y0 = 0, dx = 0, active = false, horiz = null;
+    const reset = () => {
+      node.style.transition = 'transform .3s cubic-bezier(.25, 1.4, .4, 1), opacity .25s';
+      node.style.transform = '';
+      node.style.opacity = '';
+      setTimeout(() => { node.style.transition = ''; }, 320);
+    };
+    node.addEventListener('touchstart', (e) => {
+      if (!swipesOn()) return;
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; horiz = null; active = true;
+      node.style.transition = 'none';
+    }, { passive: true });
+    node.addEventListener('touchmove', (e) => {
+      if (!active || x0 === null) return;
+      const cx = e.touches[0].clientX - x0, cy = e.touches[0].clientY - y0;
+      if (horiz === null && (Math.abs(cx) > 12 || Math.abs(cy) > 12)) horiz = Math.abs(cx) > Math.abs(cy) * 1.3;
+      if (!horiz) return;
+      dx = cx;
+      const damp = Math.sign(dx) * Math.min(Math.abs(dx), 170);
+      node.style.transform = `translateX(${damp}px)${rotate ? ` rotate(${damp / 26}deg)` : ''}`;
+      node.style.opacity = String(Math.max(.55, 1 - Math.abs(damp) / 300));
+    }, { passive: true });
+    node.addEventListener('touchend', () => {
+      if (!active) return;
+      active = false;
+      if (x0 === null) return;
+      x0 = null;
+      if (!horiz || Math.abs(dx) < 64) { if (horiz) reset(); horiz = null; dx = 0; return; }
+      const dir = dx < 0 ? -1 : 1;
+      node.style.transition = 'transform .22s ease-in, opacity .2s';
+      node.style.transform = `translateX(${dir * (innerWidth * .9)}px)${rotate ? ` rotate(${dir * 14}deg)` : ''}`;
+      node.style.opacity = '0';
+      haptic();
+      const fn = dir < 0 ? left : right;
+      if (fn) fn();
+      setTimeout(() => { node.style.transition = 'none'; node.style.transform = dir < 0 ? 'translateX(46px)' : 'translateX(-46px)'; setTimeout(reset, 30); }, 240);
+      horiz = null; dx = 0;
+    }, { passive: true });
+  }
+
   function swipe(node, { up, left, right }) {
     let x0 = null, y0 = 0;
     node.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
@@ -529,4 +573,40 @@
     setTimeout(show, 4000);
   }, 800);
   setTimeout(() => clearInterval(t), 15000);
+})();
+
+// ---------- отдельные настройки телефона (веб) ----------
+(() => {
+  const V = window.V;
+  if (!V || !window.JUSTIFY_WEB) return;
+  const { h } = V;
+  const mkSwitch = (key, label) => {
+    const b = h('button', { class: `switch ${V.settings[key] !== false ? 'on' : ''}`, role: 'switch', 'aria-checked': V.settings[key] !== false ? 'true' : 'false', 'aria-label': label });
+    b.addEventListener('click', () => {
+      const nv = !b.classList.contains('on');
+      b.classList.toggle('on', nv);
+      b.setAttribute('aria-checked', nv ? 'true' : 'false');
+      V.settings[key] = nv;
+      V.store.saveSettings();
+      if (key === 'mobileGlass') document.documentElement.dataset.os = nv ? 'ios' : 'ios-plain';
+    });
+    return b;
+  };
+  V.webSettingsSection = (row) => {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const sec = h('section', { class: 'set-section', 'data-sec': 'phone-m' }, h('h2', null, 'Телефон'),
+      row('Свайпы переключают треки', 'Смахивание обложки и мини-плеера влево и вправо — следующий и предыдущий трек.', mkSwitch('mobileSwipes', 'Свайпы переключают треки')),
+      row('Вибрация при нажатиях', 'Лёгкий отклик на кнопки, вкладки и переключение треков.', mkSwitch('mobileHaptics', 'Вибрация при нажатиях')),
+      ios ? row('Стеклянное оформление', 'Прозрачные панели с размытием в стиле iOS. Выключите, если телефон подтормаживает.', mkSwitch('mobileGlass', 'Стеклянное оформление')) : null,
+      h('div', { class: 'set-row' }, h('div', null, h('div', { class: 't' }, 'Приложение на экране «Домой»'),
+        h('div', { class: 'd' }, ios ? 'Safari → «Поделиться» → «На экран „Домой"» — полноэкранный режим без браузера.' : 'Меню браузера → «Установить приложение» или «Добавить на главный экран».'))));
+    return sec;
+  };
+  // стекло уважаем сразу при загрузке
+  const applyGlass = () => {
+    if (V.settings && V.settings.mobileGlass === false && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+      document.documentElement.dataset.os = 'ios-plain';
+    }
+  };
+  if (V.bus) V.bus.on('ready', applyGlass);
 })();
