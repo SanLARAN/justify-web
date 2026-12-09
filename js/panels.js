@@ -1636,7 +1636,7 @@
     if (V.funding && V.funding.length) {
       if (window.JUSTIFY_WEB && V.webSettingsSection) { try { const wsec = V.webSettingsSection(row); if (wsec) box.append(wsec); } catch (e) { console.error('web-settings', e); } }
     // Навигация по разделам: липкие чипсы под шапкой, активный следует за прокруткой.
-    setTimeout(() => {
+    try {
       const secs = [...box.querySelectorAll('.set-section[data-sec]')];
       if (secs.length < 4 || box.querySelector('.set-nav')) return;
       const nav = h('div', { class: 'set-nav', role: 'navigation', 'aria-label': 'Разделы настроек' });
@@ -1668,7 +1668,7 @@
         scroller.addEventListener('scroll', V.debounce(spy, 60), { passive: true });
         spy();
       }
-    }, 60);
+    } catch (e) { console.error('set-nav', e); }
     box.append(h('section', { class: 'set-section set-support', 'data-sec': 'support' }, h('h2', null, 'Поддержать Justify'),
         h('div', { class: 'set-row' },
           h('div', null, h('div', { class: 't' }, 'Justify бесплатный и без рекламы'),
