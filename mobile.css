@@ -200,3 +200,56 @@ body.m-ui .jw-card { margin: 12px 16px 4px; }
 .jw-install-btns { display: flex; justify-content: center; }
 @keyframes jwFade { from { opacity: 0; } }
 @keyframes jwUp { from { transform: translateY(60px); opacity: .4; } }
+
+/* ===== исправления кривого отображения на телефоне ===== */
+/* Тосты: у десктопных left:50%+translateX(-50%) — сдвиг не сбрасывался и они уезжали за экран */
+body.m-ui .toasts {
+  transform: none !important; left: 12px !important; right: 12px !important;
+  bottom: calc(var(--m-tabs) + var(--sb) + 14px) !important;
+  align-items: stretch !important; width: auto !important;
+}
+body.m-ui.m-has-track .toasts { bottom: calc(var(--m-tabs) + var(--m-mini) + var(--sb) + 18px) !important; }
+body.m-ui .toast { max-width: none !important; width: 100% !important; box-sizing: border-box; border-radius: 14px; font-size: 15px; padding: 13px 16px; }
+/* в полноэкранном «Сейчас играет» тосты поверх него */
+body.m-ui .toasts { z-index: 320 !important; }
+
+/* Модальные окна: лист снизу, как на iOS. Backdrop на десктопе — grid по центру */
+body.m-ui .backdrop { display: flex !important; flex-direction: column !important; justify-content: flex-end !important; align-items: stretch !important; padding: 0 !important; }
+body.m-ui .modal {
+  width: 100% !important; max-width: 100% !important; max-height: 88dvh !important;
+  border-radius: 22px 22px 0 0 !important; margin: auto 0 0 !important;
+  padding-bottom: var(--sb); animation: m-sheet .3s cubic-bezier(.2, .9, .3, 1) both !important;
+}
+body.m-ui .modal-head { padding: 16px 18px 10px 20px !important; position: relative; }
+body.m-ui .modal-head::before { content: ''; position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: rgba(255, 255, 255, .25); }
+body.m-ui .modal-head h2 { font-size: 20px !important; }
+body.m-ui .modal-body { padding: 4px 18px 8px 20px !important; }
+body.m-ui .modal-foot { padding: 12px 20px calc(16px + var(--sb)) !important; }
+body.m-ui .modal-foot .btn { flex: 1; min-height: 46px; }
+
+/* Настройки: контролы не должны душить текст — перенос на узком экране */
+body.m-ui .set-row { flex-wrap: wrap; gap: 10px 16px; }
+body.m-ui .set-row > div:first-child { flex: 1 1 55%; min-width: 0; }
+body.m-ui .set-row .ctl { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+body.m-ui .set-row .input-row { width: 100%; flex-wrap: wrap; }
+body.m-ui .set-row .input-row .input { flex: 1 1 140px; }
+body.m-ui .eq-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+body.m-ui .eq-seg::-webkit-scrollbar { display: none; }
+body.m-ui .eq-seg .seg-b { white-space: nowrap; }
+body.m-ui .settings { padding-bottom: 40px; }
+body.m-ui .set-head { flex-wrap: wrap; gap: 10px; }
+body.m-ui .set-head .search { flex: 1 1 100%; order: 2; }
+body.m-ui .swatches { flex-wrap: wrap; }
+body.m-ui .px-in { flex-wrap: wrap; }
+body.m-ui .phone-qr { flex-direction: column; align-items: flex-start; }
+body.m-ui .steps { padding-left: 18px; }
+
+/* Меню-лист: ручка-граббер сверху для ощущения iOS */
+body.m-ui .menu::before { content: ''; display: block; width: 38px; height: 5px; margin: 2px auto 8px; border-radius: 3px; background: rgba(255, 255, 255, .25); }
+
+/* Поля ввода не меньше 16px — иначе iOS зумит страницу при фокусе */
+body.m-ui input, body.m-ui textarea, body.m-ui select { font-size: 16px !important; }
+
+/* Правки карточек приветствия/пустых состояний */
+body.m-ui .empty { padding: 30px 20px; }
+body.m-ui .dc-how { margin: 0 -4px; }
