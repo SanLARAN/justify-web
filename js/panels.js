@@ -1663,7 +1663,12 @@
           if (!cur) cur = chips.keys().next().value;
           for (const [sec, chip] of chips) chip.classList.toggle('on', sec === cur);
           const on = chips.get(cur);
-          if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          // ВАЖНО: только горизонтальная прокрутка ленты вручную — scrollIntoView тут нельзя,
+          // оно дёргает вертикальную прокрутку всей страницы настроек.
+          if (on) {
+            const target = on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2;
+            if (Math.abs(nav.scrollLeft - target) > 8) nav.scrollTo({ left: target, behavior: 'smooth' });
+          }
         };
         scroller.addEventListener('scroll', V.debounce(spy, 60), { passive: true });
         spy();
